@@ -1,0 +1,83 @@
+name: Build Windows OFX installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "PhotochemicalScanLab_Win11_OFX_Source.zip"
+      - ".github/workflows/build-win11-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project source
+        shell: pwsh
+        run: |
+          if (!(Test-Path "PhotochemicalScanLab_Win11_OFX_Source.zip")) {
+            throw "Upload PhotochemicalScanLab_Win11_OFX_Source.zip to the repository root first."
+          }
+          Expand-Archive -LiteralPath "PhotochemicalScanLab_Win11_OFX_Source.zip" -DestinationPath "source" -Force
+          if (!(Test-Path "source/PhotochemicalScanLab/CMakeLists.txt")) {
+            throw "The source archive does not contain the expected PhotochemicalScanLab/CMakeLists.txt."
+          }
+
+      - name: Configure x64 Release
+        shell: pwsh
+        run: |
+          cmake -S source/PhotochemicalScanLab -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_INSTALL_PREFIX="$env:GITHUB_WORKSPACE\dist" -DBUILD_TESTING=ON
+
+      - name: Build plugin and tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run math smoke test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install OFX bundle into staging directory
+        run: cmake --install build --config Release
+
+      - name: Install Inno Setup compiler
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Create one-click Setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          if (!(Test-Path "dist\PhotochemicalScanLab.ofx.bundle\Contents\Win64\PhotochemicalScanLab.ofx")) {
+            throw "OFX binary was not generated in the expected bundle path"
+          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          & $iscc "/DAppVersion=0.1.0" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "source\PhotochemicalScanLab\installer\Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path "release\Setup.exe")) { throw "Setup.exe was not generated" }
+
+      - name: Create user ZIP
+        shell: pwsh
+        run: |
+          @'
+          Photochemical Scan Lab 0.1.0 — Windows 11 x64
+
+          安装：解压 ZIP，双击 Setup.exe，并在 Windows 用户账户控制提示中选择“是”。
+          安装位置：C:\Program Files\Common Files\OFX\Plugins\PhotochemicalScanLab.ofx.bundle
+          使用：重启 DaVinci Resolve，在 OpenFX 中查找 Photochemical Scan Lab。
+          卸载：Windows 设置 > 应用 > 已安装的应用 > Photochemical Scan Lab > 卸载。
+          注意：本插件为 CPU 原型；首次使用前请在测试项目中检查色彩和性能。
+          '@ | Set-Content -Encoding UTF8 release\使用说明.txt
+          Compress-Archive -Force -Path release\Setup.exe, release\使用说明.txt -DestinationPath release\PhotochemicalScanLab_Win11.zip
+
+      - name: Upload installer ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotochemicalScanLab-Win11-Installer
+          path: release/PhotochemicalScanLab_Win11.zip
+          if-no-files-found: error
+          retention-days: 30
