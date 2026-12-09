@@ -42,15 +42,15 @@ jobs:
             throw "OpenFX string-pointer compatibility patch was not applied."
           }
 
-      - name: Fix installer language file availability
+      - name: Remove unavailable installer language override
         shell: pwsh
         run: |
           $installer = "source/PhotochemicalScanLab/installer/Setup.iss"
           $iss = Get-Content -LiteralPath $installer -Raw
-          $iss = $iss -replace 'MessagesFile:.*ChineseSimplified\.isl', 'MessagesFile: "compiler:Default.isl"'
+          $iss = [regex]::Replace($iss, '(?ms)^\[Languages\]\r?\n.*?(?=^\[|\z)', '')
           Set-Content -LiteralPath $installer -Value $iss -Encoding utf8
-          if ($iss -match "ChineseSimplified\.isl") {
-            throw "Installer language fallback was not applied."
+          if ($iss -match '(?im)^\[Languages\]') {
+            throw "Installer language override section was not removed."
           }
 
       - name: Configure x64 Release
