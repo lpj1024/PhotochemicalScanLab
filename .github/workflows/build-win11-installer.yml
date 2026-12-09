@@ -29,6 +29,19 @@ jobs:
             throw "The source archive does not contain the expected PhotochemicalScanLab/CMakeLists.txt."
           }
 
+      - name: Apply OpenFX SDK string-pointer compatibility fix
+        shell: pwsh
+        run: |
+          $plugin = "source/PhotochemicalScanLab/src/Plugin.cpp"
+          $code = Get-Content -LiteralPath $plugin -Raw
+          $code = $code.Replace("const char* depth = nullptr;", "char* depth = nullptr;")
+          $code = $code.Replace("const char* components = nullptr;", "char* components = nullptr;")
+          $code = $code.Replace("const char* premult = nullptr;", "char* premult = nullptr;")
+          Set-Content -LiteralPath $plugin -Value $code -Encoding utf8
+          if ($code.Contains("const char* depth = nullptr;") -or $code.Contains("const char* components = nullptr;") -or $code.Contains("const char* premult = nullptr;")) {
+            throw "OpenFX string-pointer compatibility patch was not applied."
+          }
+
       - name: Configure x64 Release
         shell: pwsh
         run: |
