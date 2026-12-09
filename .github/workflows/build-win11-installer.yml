@@ -47,9 +47,9 @@ jobs:
         run: |
           $installer = "source/PhotochemicalScanLab/installer/Setup.iss"
           $iss = Get-Content -LiteralPath $installer -Raw
-          $iss = $iss.Replace('MessagesFile: "compiler:Languages\\ChineseSimplified.isl"', 'MessagesFile: "compiler:Default.isl"')
+          $iss = $iss -replace 'MessagesFile:.*ChineseSimplified\.isl', 'MessagesFile: "compiler:Default.isl"'
           Set-Content -LiteralPath $installer -Value $iss -Encoding utf8
-          if ($iss.Contains("ChineseSimplified.isl")) {
+          if ($iss -match "ChineseSimplified\.isl") {
             throw "Installer language fallback was not applied."
           }
 
