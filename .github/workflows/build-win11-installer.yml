@@ -42,6 +42,17 @@ jobs:
             throw "OpenFX string-pointer compatibility patch was not applied."
           }
 
+      - name: Fix installer language file availability
+        shell: pwsh
+        run: |
+          $installer = "source/PhotochemicalScanLab/installer/Setup.iss"
+          $iss = Get-Content -LiteralPath $installer -Raw
+          $iss = $iss.Replace('MessagesFile: "compiler:Languages\\ChineseSimplified.isl"', 'MessagesFile: "compiler:Default.isl"')
+          Set-Content -LiteralPath $installer -Value $iss -Encoding utf8
+          if ($iss.Contains("ChineseSimplified.isl")) {
+            throw "Installer language fallback was not applied."
+          }
+
       - name: Configure x64 Release
         shell: pwsh
         run: |
